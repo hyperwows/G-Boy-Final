@@ -1,0 +1,932 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>G-BOY Tetris — Final (Start Menu DMG + 2x speed)</title>
+<style>
+  :root{
+    --frame-w:466px;
+    --frame-h:729px;
+    --canvas-w:333px; /* canvas genişliği - gerektiğinde burayı değiştir */
+    --canvas-h:337px; /* canvas yüksekliği - gerektiğinde burayı değiştir */
+    --panel-w:180px;
+    --panel-gap:18px;
+    --gb-1: #9bbc0f; /* GameBoy palette (bright) */
+    --gb-2: #8baa0d;
+    --gb-3: #516b10;
+  }
+
+  /* Page */
+  html,body{height:100%;margin:0;background:#0b0b0b;display:flex;align-items:center;justify-content:center}
+  body{font-family: "Press Start 2P", "VT323", monospace, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue";color:#eaeaea;-webkit-font-smoothing:antialiased}
+
+  .frame{position:relative;width:var(--frame-w);height:var(--frame-h);user-select:none}
+  .frame img{width:100%;height:100%;display:block;pointer-events:none;object-fit:cover}
+
+  /* Canvas */
+  #tetrisCanvas {
+    position: absolute;
+    width: var(--canvas-w);
+    height: var(--canvas-h);
+    left: 51%;
+    top: 41%;
+    transform: translate(-50%, -50%);
+    z-index: 2;
+    image-rendering: pixelated;
+    background: #000;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.6) inset;
+    border-radius: 12px;
+    overflow: hidden;
+    display:block;
+    touch-action: none;
+  }
+
+  /* START OVERLAY - canvas-sized, GameBoy DMG style (S-A) */
+  #startOverlay {
+    position: absolute;
+    width: var(--canvas-w);
+    height: var(--canvas-h);
+    left: 51%;
+    top: 41%;
+    transform: translate(-50%, -50%);
+    z-index: 30;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    pointer-events:auto;
+    border-radius: 12px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.6);
+    overflow: hidden;
+  }
+
+  /* GameBoy screen background */
+  .gb-screen {
+    width:100%;
+    height:100%;
+    background: linear-gradient(180deg, rgba(155,188,15,0.92) 0%, rgba(81,107,16,0.95) 100%);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    position:relative;
+    border-radius: 10px;
+    box-sizing:border-box;
+    padding:8px;
+  }
+
+  /* subtle vignette */
+  .gb-screen::before{
+    content:"";
+    position:absolute; inset:0;
+    border-radius:10px;
+    background: linear-gradient(180deg, rgba(0,0,0,0.04), rgba(0,0,0,0.06));
+    pointer-events:none;
+  }
+
+  /* SL-1 scanline: very light */
+  .gb-screen::after{
+    content:"";
+    position:absolute; inset:0;
+    background-image: linear-gradient(rgba(0,0,0,0.03) 50%, rgba(0,0,0,0.00) 50%);
+    background-size: 100% 4px; /* thin lines */
+    mix-blend-mode: multiply;
+    pointer-events:none;
+    opacity:0.9;
+    border-radius:10px;
+  }
+
+  /* Start card inside GameBoy screen, made pixel-y */
+  .start-card {
+    width: calc(100% - 22px);
+    height: calc(100% - 22px);
+    max-width: 100%;
+    max-height: 100%;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    text-align:center;
+    pointer-events:auto;
+    color:#072006;
+  }
+
+  .gb-title {
+    font-size:12px;
+    color: #072006;
+    text-shadow: 0 1px 0 rgba(255,255,255,0.12);
+    letter-spacing:2px;
+    margin:0;
+    font-weight:700;
+  }
+  .gb-sub { font-size:10px; color:#0b2b08; margin:0; opacity:0.95; }
+
+  /* Z-A: buttons inline */
+  .gb-buttons {
+    display:flex;
+    gap:8px;
+    margin-top:8px;
+    align-items:center;
+    justify-content:center;
+  }
+  .gb-btn {
+    padding:8px 10px;
+    min-width:70px;
+    border-radius:6px;
+    border:2px solid rgba(3,40,2,0.35);
+    background: linear-gradient(180deg, rgba(255,255,255,0.09), rgba(255,255,255,0.03));
+    color:#062806;
+    font-weight:800;
+    cursor:pointer;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.04), 0 6px 10px rgba(0,0,0,0.35);
+    user-select:none;
+    transition: transform .08s ease, box-shadow .08s ease;
+  }
+  .gb-btn:hover{ transform: translateY(-2px); }
+  .gb-btn.active {
+    background: linear-gradient(180deg, rgba(48,102,12,0.95), rgba(25,60,8,0.9));
+    color: #dff3b8;
+    box-shadow: 0 8px 18px rgba(0,0,0,0.45);
+    border-color: rgba(0,0,0,0.45);
+  }
+
+  .start-action {
+    margin-top:10px;
+    padding:8px 12px;
+    border-radius:8px;
+    background: #072006;
+    color:#bff0a0;
+    font-weight:900;
+    border: 2px solid rgba(255,255,255,0.06);
+    cursor:pointer;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.5);
+  }
+  .start-action:active{ transform:translateY(2px); box-shadow:none; }
+
+  /* small hint */
+  .gb-hint { font-size:10px; color: rgba(3,40,2,0.9); margin-top:6px; }
+
+  /* Game Over overlay (inside canvas area) */
+  #gameOverOverlay {
+    position: absolute;
+    width: var(--canvas-w);
+    height: var(--canvas-h);
+    left: 51%;
+    top: 41%;
+    transform: translate(-50%, -50%);
+    z-index: 40;
+    display: none;
+    border-radius: 12px;
+    overflow: hidden;
+    background: rgba(0,0,0,1);
+    display:flex;
+    align-items:flex-start;
+    justify-content:center;
+    flex-direction:column;
+    padding-top:10px;
+    box-sizing:border-box;
+  }
+  .go-inner { width:75%; margin-left:auto;margin-right:auto; display:flex;flex-direction:column;align-items:center;gap:8px;color:#fff }
+  .go-image { max-width:70%; height:auto; display:block; pointer-events:none; user-select:none; }
+  .go-stats { width:100%; text-align:center; font-weight:700; color:#fff; box-shadow: inset 0 1px 0 rgba(255,255,255,0.02); padding:8px; border-radius:6px; background:rgba(255,255,255,0.02) }
+  .go-stats .row { margin:4px 0; font-size:12px; }
+  .go-best { font-size:12px; margin-top:6px; color:#ffd966 }
+
+  .go-restart { margin-top:6px; display:inline-block; background: linear-gradient(180deg,#222,#000); color:#fff; border:2px solid #fff; padding:6px 14px; border-radius:4px; font-weight:700; letter-spacing:1px; text-transform:uppercase; cursor:pointer; box-shadow:0 5px 0 rgba(0,0,0,0.6); user-select:none; font-size:12px }
+  .go-restart:active { transform: translateY(2px); box-shadow:none; }
+
+  /* Side panel */
+  .sidePanel { position:absolute; left: calc(60% + (var(--canvas-w) / 2) + var(--panel-gap)); top: 42%; transform: translateY(-50%); width: var(--panel-w); z-index: 3; display:flex; flex-direction:column; gap:12px; pointer-events:auto; }
+  .panelCard{ background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); border: 1px solid rgba(255,255,255,0.04); padding:10px; border-radius:12px; color:#f3f3f3; box-shadow: 0 8px 20px rgba(0,0,0,0.6); font-size:13px; }
+  .panelTitle{font-weight:700;font-size:16px;margin-bottom:8px;color:#f6ae06}
+  .preview{ background: rgba(11,11,11,0.45); border-radius:8px; padding:8px; display:flex; align-items:center; justify-content:center; min-height:72px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.02); }
+
+  .hudSmall{color:#cfcfcf;font-size:13px}
+  .hint{ position:absolute; left:68%; bottom:22px; transform:translateX(-184%); z-index:4; pointer-events:none; font-size:12px; color:#f6ae06; background: rgba(0,0,0,0.35); padding:6px 8px; border-radius:8px; }
+  button.btn { background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01)); border:1px solid rgba(255,255,255,0.06); color:#fff;padding:7px 10px;border-radius:8px;cursor:pointer;font-weight:600; box-shadow: 0 6px 14px rgba(0,0,0,0.45); }
+
+  canvas.previewCanvas{ image-rendering: pixelated; width:100%; height:100%; display:block; }
+
+  /* Mobile control pad */
+  .touch-controls {
+    position: absolute;
+    width: calc(var(--canvas-w) + 60px);
+    left: calc(51% - 30px);
+    top: calc(41% + var(--canvas-h) + 10px);
+    transform: translateX(-50%);
+    z-index: 30;
+    display:flex;
+    gap:10px;
+    justify-content:center;
+    pointer-events:auto;
+  }
+  .touch-pad { display:flex; gap:8px; align-items:center; justify-content:center; }
+  .tc-btn {
+    width:44px;height:44px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;touch-action:manipulation;
+  }
+  .tc-wide { width:80px }
+
+  @media (min-width:1200px){
+    .touch-controls { display:none } /* hide on wide screens */
+  }
+
+  @media (max-width:900px){
+    .frame{transform:scale(0.9)}
+    .start-card { width:92%; padding:16px; }
+    .difficultyBtn { width:92%; }
+  }
+</style>
+</head>
+<body>
+  <div class="frame" id="frame">
+    <img id="bg" src="tetris.png" alt="G-BOY">
+    <canvas id="tetrisCanvas" aria-label="Tetris alanı"></canvas>
+
+    <!-- START OVERLAY (canvas-sized) -->
+    <div id="startOverlay" aria-hidden="false">
+      <div class="gb-screen" role="dialog" aria-label="Start Menu - GameBoy">
+        <div class="start-card" id="startCard">
+          <h3 class="gb-title">G - B O Y</h3>
+          <div class="gb-sub">T E T R I S</div>
+
+          <div class="gb-buttons" role="radiogroup" aria-label="Difficulty">
+            <button class="gb-btn" id="gbEasy" data-diff="EASY">EASY</button>
+            <button class="gb-btn active" id="gbNormal" data-diff="NORMAL">NORMAL</button>
+            <button class="gb-btn" id="gbHard" data-diff="HARD">HARD</button>
+          </div>
+
+          <button class="start-action" id="gbStart">PRESS START</button>
+          <div class="gb-hint">← → to change • Enter to start • Mouse clickable</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAME OVER overlay -->
+    <div id="gameOverOverlay" aria-hidden="true">
+      <div class="go-inner" role="dialog" aria-modal="true">
+        <img src="game-over.png" alt="Game Over" class="go-image" />
+        <div class="go-stats" aria-live="polite">
+          <div class="row">Score: <span id="goScore">0</span></div>
+          <div class="row">Level: <span id="goLevel">0</span></div>
+          <div class="row">Lines: <span id="goLines">0</span></div>
+          <div class="row go-best">Best: <span id="bestScore">0</span></div>
+          <div class="row"><span class="go-restart" id="goRestart" role="button" tabindex="0">RESTART</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Side panel -->
+    <div class="sidePanel" aria-hidden="false">
+      <div class="panelCard">
+        <div class="panelTitle">NEXT</div>
+        <div class="preview"><canvas id="nextCanvas" class="previewCanvas" width="128" height="128"></canvas></div>
+      </div>
+
+      <div class="panelCard">
+        <div class="panelTitle">HOLD</div>
+        <div class="preview"><canvas id="holdCanvas" class="previewCanvas" width="128" height="128"></canvas></div>
+      </div>
+
+      <div class="panelCard">
+        <div class="panelTitle">SCORE</div>
+        <div class="hudSmall">Point: <span id="score">0</span></div>
+        <div class="hudSmall" style="margin-top:8px">Level: <span id="level">1</span> · Lines: <span id="lines">0</span></div>
+      </div>
+
+      <div class="panelCard">
+        <div class="controlsRow">
+          <button id="pauseBtn" class="btn">Pause</button>
+          <button id="restartBtn" class="btn">Restart</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="hint">Control: ← → ↓ ↑ • Space = Hard Drop • Shift = Hold / P = Pause</div>
+
+    <!-- Mobile touch controls (hidden on large screens) -->
+    <div class="touch-controls" id="touchControls" aria-hidden="false">
+      <div class="touch-pad">
+        <div class="tc-btn" id="tc-left">◀</div>
+        <div class="tc-btn" id="tc-right">▶</div>
+        <div class="tc-btn" id="tc-rotate">⤴</div>
+        <div class="tc-btn" id="tc-down">▼</div>
+        <div class="tc-btn tc-wide" id="tc-drop">Drop</div>
+        <div class="tc-btn" id="tc-hold">H</div>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+/* FINAL - Integrated Tetris + Canvas-sized Start Menu (DMG) + 2x speed + M-AUTO music
+   Adjusted so: START overlay shows first. Game won't show Game Over or start running until PRESS START clicked.
+*/
+
+/* ---------- CONFIG ---------- */
+const CANVAS_W = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--canvas-w')) || 333;
+const CANVAS_H = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--canvas-h')) || 337;
+const COLS = 22, ROWS = 21;
+/* 2x faster speeds (user requested) */
+const DIFFICULTY_SPEEDS = { EASY: 450, NORMAL: 300, HARD: 160 };
+let selectedDifficulty = 'NORMAL';
+let dropSpeedBase = DIFFICULTY_SPEEDS[selectedDifficulty];
+
+const cellSize = Math.floor(Math.min(CANVAS_W / COLS, CANVAS_H / ROWS));
+let offsetX = Math.floor((CANVAS_W - (cellSize*COLS)) / 2);
+let offsetY = Math.floor((CANVAS_H - (cellSize*ROWS)) / 2);
+
+/* ---------- DOM ---------- */
+const canvas = document.getElementById('tetrisCanvas');
+const ctx = canvas.getContext('2d');
+const nextCanvas = document.getElementById('nextCanvas');
+const nextCtx = nextCanvas.getContext('2d');
+const holdCanvas = document.getElementById('holdCanvas');
+const holdCtx = holdCanvas.getContext('2d');
+
+const startOverlay = document.getElementById('startOverlay');
+const gbEasy = document.getElementById('gbEasy');
+const gbNormal = document.getElementById('gbNormal');
+const gbHard = document.getElementById('gbHard');
+const gbStart = document.getElementById('gbStart');
+
+const scoreEl = document.getElementById('score');
+const levelEl = document.getElementById('level');
+const linesEl = document.getElementById('lines');
+const pauseBtn = document.getElementById('pauseBtn');
+const restartBtn = document.getElementById('restartBtn');
+
+const overlay = document.getElementById('gameOverOverlay');
+const goScore = document.getElementById('goScore');
+const goLevel = document.getElementById('goLevel');
+const goLines = document.getElementById('goLines');
+const goRestart = document.getElementById('goRestart');
+const bestScoreEl = document.getElementById('bestScore');
+
+const tcLeft = document.getElementById('tc-left');
+const tcRight = document.getElementById('tc-right');
+const tcRotate = document.getElementById('tc-rotate');
+const tcDown = document.getElementById('tc-down');
+const tcDrop = document.getElementById('tc-drop');
+const tcHold = document.getElementById('tc-hold');
+
+/* HiDPI backing */
+const dpr = window.devicePixelRatio || 1;
+canvas.width = CANVAS_W * dpr;
+canvas.height = CANVAS_H * dpr;
+canvas.style.width = CANVAS_W + 'px';
+canvas.style.height = CANVAS_H + 'px';
+ctx.setTransform(dpr,0,0,dpr,0,0);
+ctx.imageSmoothingEnabled = false; // ensure crisp pixel display
+
+/* preview canvases */
+function preparePreviewCanvas(c){
+  const ctxp = c.getContext('2d');
+  ctxp.clearRect(0,0,c.width,c.height);
+  ctxp.imageSmoothingEnabled = false;
+}
+preparePreviewCanvas(nextCanvas);
+preparePreviewCanvas(holdCanvas);
+
+/* ---------- SHAPES & COLORS ---------- */
+const COLORS = {
+  0: 'rgba(0,0,0,0)',
+  I: '#00f0f0', J: '#0000f0', L: '#f0a000',
+  O: '#f0f000', S: '#00f000', T: '#a000f0', Z: '#f00000'
+};
+const SHAPES = {
+  I: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+  J: [[1,0,0],[1,1,1],[0,0,0]],
+  L: [[0,0,1],[1,1,1],[0,0,0]],
+  O: [[1,1],[1,1]],
+  S: [[0,1,1],[1,1,0],[0,0,0]],
+  T: [[0,1,0],[1,1,1],[0,0,0]],
+  Z: [[1,1,0],[0,1,1],[0,0,0]]
+};
+const PIECES = 'IJLOSTZ';
+
+/* ---------- HELPERS ---------- */
+function createMatrix(w,h){ const m=[]; for(let y=0;y<h;y++) m.push(new Array(w).fill(0)); return m; }
+function createPiece(type){ const s=SHAPES[type]; return s.map(r=>r.map(v=>v?type:0)); }
+function drawCellAt(context, x, y, size, color){
+  const pad = Math.max(1, Math.floor(size * 0.06));
+  context.fillStyle = color;
+  context.fillRect(x + pad, y + pad, size - 2*pad, size - 2*pad);
+  context.strokeStyle = 'rgba(255,255,255,0.05)';
+  context.strokeRect(x + pad, y + pad, size - 2*pad, size - 2*pad);
+}
+
+/* ---------- GAME STATE ---------- */
+const arena = createMatrix(COLS, ROWS);
+let score = 0, level = 1, lines = 0;
+let dropCounter = 0, lastTime = 0;
+let isPaused = false;
+let isGameOver = false;
+let isRunning = false; // becomes true after Start pressed
+
+/* Control flags to manage startup/gameover behavior */
+let gameStarted = false;      // true after player presses START (controls UI enablement)
+let allowGameOver = false;    // only show Game Over after a proper start (prevents false Game Over at init)
+
+/* ---------- PLAYER ---------- */
+const player = { pos:{x:0,y:0}, matrix:null, type:0 };
+let holdPiece = null, canHold = true;
+const queue = [];
+
+/* ---------- AUDIO (WebAudio simple) ---------- */
+let audioCtx = null;
+let bgOsc = null;
+let sfxEnabled = true;
+let musicEnabled = true;
+
+function ensureAudio(){
+  if(audioCtx) return;
+  try{
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  } catch(e){ audioCtx = null; }
+}
+function unlockAudio(){
+  if(!audioCtx) return;
+  if(audioCtx.state === 'suspended' && audioCtx.resume) audioCtx.resume();
+}
+function playBeep(freq = 440, time = 0.08, type='sine', gain=0.12){
+  if(!sfxEnabled) return;
+  ensureAudio();
+  if(!audioCtx) return;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = type;
+  o.frequency.value = freq;
+  g.gain.value = gain;
+  o.connect(g); g.connect(audioCtx.destination);
+  const now = audioCtx.currentTime;
+  o.start(now);
+  g.gain.setValueAtTime(gain, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + time);
+  o.stop(now + time + 0.02);
+}
+function playLineClear(){ playBeep(880, 0.12, 'square', 0.14); setTimeout(()=>playBeep(660,0.08,'sine',0.08),80); }
+function playRotate(){ playBeep(1000,0.06,'sine',0.07); }
+function playDrop(){ playBeep(300,0.02,'sine',0.06); }
+function playGameOver(){ playBeep(180,0.4,'sawtooth',0.18); }
+
+function startBGM(){
+  if(!musicEnabled) return;
+  ensureAudio(); if(!audioCtx) return;
+  stopBGM();
+  bgOsc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  bgOsc.type = 'sine';
+  bgOsc.frequency.value = 110;
+  gain.gain.value = 0.02;
+  bgOsc.connect(gain); gain.connect(audioCtx.destination);
+  bgOsc.start();
+}
+function stopBGM(){ if(bgOsc){ try{ bgOsc.stop(); }catch(e){} bgOsc = null; } }
+
+/* ---------- BAG ---------- */
+function nextBag(){
+  const bag = PIECES.split('');
+  for(let i=bag.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [bag[i],bag[j]] = [bag[j],bag[i]];
+  }
+  return bag;
+}
+function ensureQueue(){ while(queue.length < 14) queue.push(...nextBag()); }
+
+/* ---------- SPAWN ---------- */
+function playerReset(){
+  ensureQueue();
+  const t = queue.shift();
+  player.type = t;
+  player.matrix = createPiece(t);
+  player.pos.y = 0;
+  player.pos.x = Math.floor((COLS - player.matrix[0].length)/2);
+  canHold = true;
+  // If spawning collides — only treat as Game Over when allowGameOver is true.
+  if(collide(arena, player)){
+    if(allowGameOver){
+      showGameOverScreen();
+    } else {
+      // If we're in the init phase and there's an unexpected collision, clear arena (safe fallback)
+      for(let y=0;y<ROWS;y++) arena[y].fill(0);
+    }
+    return;
+  }
+  renderPreviews();
+}
+
+/* ---------- COLLIDE / MERGE / SWEEP ---------- */
+function collide(arena, pl){
+  const m = pl.matrix, o = pl.pos;
+  for(let y=0;y<m.length;y++){
+    for(let x=0;x<m[y].length;x++){
+      if(!m[y][x]) continue;
+      const ay = y + o.y, ax = x + o.x;
+      // boundary check -> collision if outside arena
+      if(ay < 0 || ay >= ROWS || ax < 0 || ax >= COLS) return true;
+      if(arena[ay][ax]) return true;
+    }
+  }
+  return false;
+}
+function merge(arena, pl){
+  pl.matrix.forEach((row,y)=>{
+    row.forEach((val,x)=>{
+      if(val) arena[y+pl.pos.y][x+pl.pos.x] = pl.type;
+    });
+  });
+}
+function sweep(){
+  let rowCount=0;
+  outer: for(let y=ROWS-1;y>=0;y--){
+    for(let x=0;x<COLS;x++){
+      if(!arena[y][x]) continue outer;
+    }
+    const row = arena.splice(y,1)[0].fill(0);
+    arena.unshift(row);
+    y++;
+    rowCount++;
+  }
+  if(rowCount>0){
+    lines += rowCount;
+    score += Math.pow(2,rowCount-1) * 100 * level;
+    level = Math.floor(lines / 10) + 1;
+    updateUI();
+    flash();
+    playLineClear();
+  }
+}
+function flash(){ ctx.save(); ctx.fillStyle='rgba(255,255,255,0.04)'; ctx.fillRect(0,0,CANVAS_W,CANVAS_H); setTimeout(()=>{ ctx.restore(); draw(); },120); }
+
+/* ---------- ROTATE / WALLKICK ---------- */
+function rotate(m,dir){
+  for(let y=0;y<m.length;y++){
+    for(let x=0;x<y;x++){
+      [m[x][y], m[y][x]] = [m[y][x], m[x][y]];
+    }
+  }
+  if(dir>0) m.forEach(row=>row.reverse()); else m.reverse();
+}
+function playerRotate(dir){
+  const pos = player.pos.x;
+  let offset = 1;
+  rotate(player.matrix, dir);
+  while(collide(arena, player)){
+    player.pos.x += offset;
+    offset = -(offset + (offset>0?1:-1));
+    if(Math.abs(offset) > player.matrix[0].length){
+      rotate(player.matrix, -dir);
+      player.pos.x = pos;
+      return;
+    }
+  }
+  playRotate();
+}
+
+/* ---------- GHOST ---------- */
+function computeGhost(){
+  const ghost = { pos:{x:player.pos.x, y:player.pos.y}, matrix:player.matrix };
+  while(!collide(arena, ghost)){
+    ghost.pos.y++;
+  }
+  ghost.pos.y--;
+  return ghost;
+}
+
+/* ---------- DRAW ---------- */
+function clearBoard(){ ctx.fillStyle='#000'; ctx.fillRect(0,0,CANVAS_W,CANVAS_H); }
+function drawPlaced(){
+  for(let y=0;y<ROWS;y++){
+    for(let x=0;x<COLS;x++){
+      const v = arena[y][x];
+      if(v){
+        const drawX = offsetX + x*cellSize;
+        const drawY = offsetY + y*cellSize;
+        drawCellAt(ctx, drawX, drawY, cellSize, COLORS[v]);
+      }
+    }
+  }
+}
+function drawPlayer(){ drawMatrix(player.matrix, player.pos, ctx); }
+function drawMatrix(matrix, offset, cctx){
+  for(let y=0;y<matrix.length;y++){
+    for(let x=0;x<matrix[y].length;x++){
+      if(matrix[y][x]){
+        const drawX = offsetX + (offset.x + x) * cellSize;
+        const drawY = offsetY + (offset.y + y) * cellSize;
+        drawCellAt(cctx, drawX, drawY, cellSize, COLORS[matrix[y][x]]);
+      }
+    }
+  }
+}
+function drawGhost(){
+  const ghost = computeGhost();
+  if(!ghost) return;
+  ctx.globalAlpha = 0.22;
+  for(let y=0;y<ghost.matrix.length;y++){
+    for(let x=0;x<ghost.matrix[y].length;x++){
+      if(ghost.matrix[y][x]){
+        const gx = ghost.pos.x + x;
+        const gy = ghost.pos.y + y;
+        const drawX = offsetX + gx*cellSize;
+        const drawY = offsetY + gy*cellSize;
+        drawCellAt(ctx, drawX, drawY, cellSize, COLORS[ghost.matrix[y][x]]);
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+function draw(){ clearBoard(); drawPlaced(); drawGhost(); drawPlayer(); }
+
+/* ---------- LOOP ---------- */
+function update(time=0){
+  if(!isRunning || isPaused || isGameOver){ requestAnimationFrame(update); return; }
+  const delta = time - lastTime;
+  lastTime = time;
+  dropCounter += delta;
+  const speed = Math.max(80, dropSpeedBase - (level-1)*80);
+  if(dropCounter > speed) playerDrop();
+  draw();
+  requestAnimationFrame(update);
+}
+
+/* ---------- MOVES ---------- */
+function playerDrop(){
+  player.pos.y++;
+  if(collide(arena, player)){
+    player.pos.y--;
+    merge(arena, player);
+    sweep();
+    playerReset();
+  }
+  dropCounter = 0;
+  playDrop();
+}
+function playerHardDrop(){
+  while(!collide(arena, player)){
+    player.pos.y++;
+  }
+  player.pos.y--;
+  merge(arena, player);
+  sweep();
+  playerReset();
+  dropCounter = 0;
+  playDrop();
+}
+function playerMove(dir){
+  player.pos.x += dir;
+  if(collide(arena, player)) player.pos.x -= dir;
+}
+
+/* ---------- HOLD ---------- */
+function doHold(){
+  if(!canHold || isGameOver) return;
+  if(!holdPiece){
+    holdPiece = player.type;
+    playerReset();
+  } else {
+    const tmp = holdPiece;
+    holdPiece = player.type;
+    player.type = tmp;
+    player.matrix = createPiece(player.type);
+    player.pos.y = 0;
+    player.pos.x = Math.floor((COLS - player.matrix[0].length)/2);
+    if(collide(arena, player)){
+      for(let y=0;y<ROWS;y++) arena[y].fill(0);
+      score = 0; level = 1; lines = 0; updateUI();
+    }
+  }
+  canHold = false;
+  renderPreviews();
+}
+
+/* ---------- UI / PREVIEWS ---------- */
+function updateUI(){
+  scoreEl.textContent = score;
+  levelEl.textContent = level;
+  linesEl.textContent = lines;
+}
+function renderPreviewTo(ctxP, pieceType){
+  const W = ctxP.canvas.width;
+  const H = ctxP.canvas.height;
+  ctxP.clearRect(0,0,W,H);
+  if(!pieceType) return;
+  const m = createPiece(pieceType);
+  const pSize = Math.floor(Math.min(W / m[0].length, H / m.length));
+  const startX = Math.floor((W - m[0].length*pSize)/2);
+  const startY = Math.floor((H - m.length*pSize)/2);
+  for(let y=0;y<m.length;y++){
+    for(let x=0;x<m[y].length;x++){
+      if(m[y][x]){
+        ctxP.fillStyle = COLORS[pieceType];
+        ctxP.fillRect(startX + x*pSize + 2, startY + y*pSize + 2, pSize - 4, pSize - 4);
+      }
+    }
+  }
+}
+function renderPreviews(){ renderPreviewTo(nextCtx, queue[0] || null); renderPreviewTo(holdCtx, holdPiece); }
+
+/* ---------- KEYS ---------- */
+document.addEventListener('keydown', e=>{
+  // If start overlay visible, allow left/right/enter/1-2-3
+  if(!gameStarted && startOverlay.style.display !== 'none'){
+    if(e.key === 'ArrowLeft' || e.key === 'ArrowRight'){ 
+      // cycle selection
+      cycleDifficulty(e.key === 'ArrowRight' ? 1 : -1);
+    } else if(e.key === '1'){ setDifficulty('EASY'); }
+    else if(e.key === '2'){ setDifficulty('NORMAL'); }
+    else if(e.key === '3'){ setDifficulty('HARD'); }
+    else if(e.key === 'Enter'){ gbStart.click(); }
+    return;
+  }
+
+  if(!isRunning || isGameOver) return;
+  if(e.key === 'ArrowLeft'){ playerMove(-1); dropCounter = 0; }
+  else if(e.key === 'ArrowRight'){ playerMove(1); dropCounter = 0; }
+  else if(e.key === 'ArrowDown'){ playerDrop(); }
+  else if(e.key === ' '){ e.preventDefault(); playerHardDrop(); }
+  else if(e.key === 'ArrowUp' || e.key.toLowerCase() === 'x'){ playerRotate(1); }
+  else if(e.key === 'p' || e.key === 'P' || e.key === 'Escape'){ togglePause(); }
+  else if(e.key === 'Shift'){ doHold(); }
+});
+
+/* ---------- BUTTONS ---------- */
+pauseBtn.addEventListener('click', ()=>{ togglePause(); });
+restartBtn.addEventListener('click', ()=>{ 
+  // If Start hasn't been pressed yet, treat restart as "open Start" (prevent accidental start)
+  if(!gameStarted){
+    // Show start overlay and keep state - do nothing else
+    startOverlay.style.display = 'flex';
+    startOverlay.setAttribute('aria-hidden','false');
+    return;
+  }
+  restartGame(); 
+});
+goRestart.addEventListener('click', ()=>{ restartGame(); });
+
+/* ---------- TOUCH CONTROLS ---------- */
+function bindTouch(btn, handler){
+  const start = (ev)=>{
+    ev.preventDefault();
+    handler();
+  };
+  btn.addEventListener('touchstart', start, {passive:false});
+  btn.addEventListener('mousedown', start);
+}
+bindTouch(tcLeft, ()=>{ playerMove(-1); dropCounter = 0; });
+bindTouch(tcRight, ()=>{ playerMove(1); dropCounter = 0; });
+bindTouch(tcRotate, ()=>{ playerRotate(1); });
+bindTouch(tcDown, ()=>{ playerDrop(); });
+bindTouch(tcDrop, ()=>{ playerHardDrop(); });
+bindTouch(tcHold, ()=>{ doHold(); });
+
+/* ---------- PAUSE / RESTART ---------- */
+function togglePause(){ if(isGameOver) return; isPaused = !isPaused; pauseBtn.textContent = isPaused ? 'Resume' : 'Pause'; if(!isPaused){ lastTime = performance.now(); } }
+
+/* ---------- GAME OVER ---------- */
+const BEST_KEY = 'gbox_tetris_best';
+function readBest(){ const b = parseInt(localStorage.getItem(BEST_KEY) || '0',10); return isNaN(b)?0:b; }
+function writeBest(v){ localStorage.setItem(BEST_KEY, String(v)); }
+
+function showGameOverScreen(){
+  // Guard: only show Game Over when we're allowed (i.e., after a real start)
+  if(!allowGameOver) return;
+  isGameOver = true;
+  isPaused = true;
+  goScore.textContent = score;
+  goLevel.textContent = level;
+  goLines.textContent = lines;
+  const best = Math.max(readBest(), score);
+  writeBest(best);
+  bestScoreEl.textContent = best;
+  overlay.style.display = 'flex';
+  overlay.setAttribute('aria-hidden','false');
+  stopBGM();
+  playGameOver();
+  isRunning = false;
+  gameStarted = false;      // require player to press Restart or Start again
+  allowGameOver = false;    // prevent redundant game over
+  pauseBtn.disabled = true;
+  restartBtn.disabled = false; // allow restarting from the overlay
+  goRestart.focus();
+}
+
+/* restart */
+function restartGame(){
+  overlay.style.display = 'none';
+  overlay.setAttribute('aria-hidden','true');
+  isGameOver = false;
+  isPaused = false;
+  for(let y=0;y<ROWS;y++) arena[y].fill(0);
+  score = 0; level = 1; lines = 0;
+  queue.length = 0;
+  queue.push(...nextBag());
+  playerReset();
+  updateUI();
+  isRunning = true;
+  gameStarted = true;
+  allowGameOver = true;
+  pauseBtn.disabled = false;
+  restartBtn.disabled = false;
+  if(musicEnabled) startBGM();
+  lastTime = performance.now();
+  requestAnimationFrame(update);
+}
+
+/* ---------- DIFFICULTY / START UI ---------- */
+function setDifficulty(d){
+  selectedDifficulty = d;
+  dropSpeedBase = DIFFICULTY_SPEEDS[selectedDifficulty];
+  [gbEasy, gbNormal, gbHard].forEach(b=> b.classList.remove('active'));
+  if(d==='EASY') gbEasy.classList.add('active');
+  if(d==='NORMAL') gbNormal.classList.add('active');
+  if(d==='HARD') gbHard.classList.add('active');
+}
+function cycleDifficulty(dir){
+  const order = ['EASY','NORMAL','HARD'];
+  let idx = order.indexOf(selectedDifficulty);
+  idx = (idx + dir + order.length) % order.length;
+  setDifficulty(order[idx]);
+}
+
+/* mouse handlers */
+gbEasy.addEventListener('click', ()=> setDifficulty('EASY'));
+gbNormal.addEventListener('click', ()=> setDifficulty('NORMAL'));
+gbHard.addEventListener('click', ()=> setDifficulty('HARD'));
+
+/* START button: M-AUTO (start BGM immediately) */
+gbStart.addEventListener('click', ()=>{
+  // Unlock audio on user gesture
+  ensureAudio();
+  unlockAudio();
+  // small click sound so audio starts instantly
+  playBeep(600,0.06,'square',0.08);
+  // apply difficulty
+  dropSpeedBase = DIFFICULTY_SPEEDS[selectedDifficulty];
+  // set flags and init queue
+  isRunning = true;
+  isPaused = false;
+  isGameOver = false;
+  sfxEnabled = true;
+  musicEnabled = true;
+  gameStarted = true;
+  allowGameOver = true; // from now on Game Over is allowed
+  pauseBtn.disabled = false;
+  restartBtn.disabled = false;
+  if(musicEnabled) startBGM();
+  queue.length = 0;
+  queue.push(...nextBag());
+  ensureQueue();
+  playerReset();
+  updateUI();
+  // hide start overlay (it's canvas-sized)
+  startOverlay.style.display = 'none';
+  startOverlay.setAttribute('aria-hidden','true');
+  lastTime = performance.now();
+  requestAnimationFrame(update);
+});
+
+/* keyboard accessibility for start overlay handled in keydown above */
+
+/* ---------- RESIZE HANDLER (responsive) ---------- */
+function recalcSizing(){
+  const cs = Math.floor(Math.min(CANVAS_W / COLS, CANVAS_H / ROWS));
+  // cellSize is const earlier; keep consistent base but update offsets
+  offsetX = Math.floor((CANVAS_W - (cs*COLS)) / 2);
+  offsetY = Math.floor((CANVAS_H - (cs*ROWS)) / 2);
+}
+window.addEventListener('resize', ()=>{ recalcSizing(); draw(); });
+
+/* ---------- INIT ---------- */
+(function init(){
+  setDifficulty(selectedDifficulty);
+  bestScoreEl.textContent = readBest();
+  preparePreviewCanvas(nextCanvas);
+  preparePreviewCanvas(holdCanvas);
+  queue.push(...nextBag());
+  ensureQueue();
+  // Important: ensure NO accidental Game Over at load
+  allowGameOver = false;
+  gameStarted = false;
+  isRunning = false;
+  isPaused = false;
+  isGameOver = false;
+  // Keep start overlay visible, and disable pause/restart until start pressed
+  startOverlay.style.display = 'flex';
+  startOverlay.setAttribute('aria-hidden','false');
+  overlay.style.display = 'none';
+  overlay.setAttribute('aria-hidden','true');
+  pauseBtn.disabled = true;
+  restartBtn.disabled = true;
+  // Do a safe player reset for initial preview (won't trigger Game Over because allowGameOver=false)
+  playerReset();
+  updateUI();
+  requestAnimationFrame(update);
+})();
+
+/* expose debug */
+window.__tetris = { arena, player, queue, holdPiece, cfg:{CANVAS_W,CANVAS_H,COLS,ROWS,offsetX,offsetY,dropSpeedBase} };
+</script>
+</body>
+</html>
